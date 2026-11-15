@@ -7,6 +7,7 @@
 #define RTE_RADAR_H
 
 #include <stdint.h>
+#include <stdbool.h>
 
 /** @brief Danh mục 4 cảm biến phần cứng vật lý (Dành cho BSW: EAL & OS) */
 typedef enum {
@@ -64,17 +65,20 @@ void Rte_Write_AllDistancesAndErr(const uint16_t Dist6[RTE_MAX_SENSORS], uint8_t
 void Rte_Read_AllDistancesAndErr(uint16_t OutDist6[RTE_MAX_SENSORS], uint8_t *pOutSensorErrMask6);
 uint16_t Rte_Read_Distance(Rte_SensorId_t SensorId);
 
-/* Gear Port */
+/* Gear & Gear Fault Port */
 void Rte_Write_Gear(Rte_GearType Gear);
 Rte_GearType Rte_Read_Gear(void);
+void Rte_Write_GearFaultMask(uint8_t GearFaultBits);
+uint8_t Rte_Read_GearFaultMask(void);
 
-/* Warn Level */
+/* Warn Level Port */
 void Rte_Write_WarnLevel(uint8_t WarnLevel);
 uint8_t Rte_Read_WarnLevel(void);
 
-/* Cổng Client-Server điều khiển Buzzer và phát bản tin COM (0x300 + NMEA) */
+/* Client-Server Ports: Buzzer, COM & DEM */
 void Rte_Call_Buzzer_Actuate(Rte_BuzzerCmdType Cmd);
 void Rte_Send_RadarComStatus(Rte_GearType Gear, const uint16_t Dist6[RTE_MAX_SENSORS], uint8_t ErrorMask);
+void Rte_Call_Dem_ReportGearFault(bool isFaulted);
 
 /* Calibration Parameters */
 uint16_t Rte_Prm_GetMinSensorRange(void);

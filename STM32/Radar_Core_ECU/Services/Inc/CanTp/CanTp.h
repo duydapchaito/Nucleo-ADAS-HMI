@@ -18,4 +18,7 @@ void CanTp_RxIndication(CanIf_RxPduIdType RxPduId, const CanIf_PduInfoType *PduI
 /* Tầng Dcm gọi xuống để gửi phản hồi (Buffer thô, không quan tâm độ dài) */
 bool CanTp_Transmit(const uint8_t *pData, uint16_t length);
 
+/* API cho phép Dcm hủy bỏ giao dịch cũ bị kẹt trước khi tạo giao dịch mới */
+void CanTp_Reset(void);
+
 #endif /* CANTP_H */

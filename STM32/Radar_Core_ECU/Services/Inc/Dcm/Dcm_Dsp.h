@@ -11,6 +11,8 @@
 void        Dcm_Dsp_Init(void);
 Dcm_NrcType Dcm_Dsp_SessionControl(Dcm_MsgContextType *pMsgCtx);
 Dcm_NrcType Dcm_Dsp_EcuReset(Dcm_MsgContextType *pMsgCtx);
+Dcm_NrcType Dcm_Dsp_ClearDiagnosticInformation(Dcm_MsgContextType *pMsgCtx);
+Dcm_NrcType Dcm_Dsp_ReadDTCInformation(Dcm_MsgContextType *pMsgCtx);
 Dcm_NrcType Dcm_Dsp_TesterPresent(Dcm_MsgContextType *pMsgCtx);
 Dcm_NrcType Dcm_Dsp_ReadDataByIdentifier(Dcm_MsgContextType *pMsgCtx);
 Dcm_NrcType Dcm_Dsp_WriteDataByIdentifier(Dcm_MsgContextType *pMsgCtx);

@@ -161,7 +161,6 @@ class CanWorker(QThread):
             return "Empty UDS"
         sid = uds_bytes[0]
 
-        # 1. Negative Response (0x7F)
         if sid == 0x7F and len(uds_bytes) >= 3:
             req_sid = uds_bytes[1]
             nrc = uds_bytes[2]
@@ -169,23 +168,26 @@ class CanWorker(QThread):
             nrc_name = UDS_NRC_NAMES.get(nrc, f"0x{nrc:02X}")
             return f"NRC 0x{nrc:02X} ({nrc_name}) on {sid_name}"
 
-        # 2. Request SID
         if sid in UDS_SID_NAMES:
             name = UDS_SID_NAMES[sid]
             if sid in (0x22, 0x2E) and len(uds_bytes) >= 3:
                 did = (uds_bytes[1] << 8) | uds_bytes[2]
                 return f"REQ {name}(0x{sid:02X}) DID=0x{did:04X}"
+            elif sid == 0x14 and len(uds_bytes) >= 4:
+                dtc_grp = (uds_bytes[1] << 16) | (uds_bytes[2] << 8) | uds_bytes[3]
+                return f"REQ {name}(0x14) DTC=0x{dtc_grp:06X}"
             elif len(uds_bytes) >= 2:
                 return f"REQ {name}(0x{sid:02X}) Sub=0x{uds_bytes[1]:02X}"
             return f"REQ {name}(0x{sid:02X})"
 
-        # 3. Positive Response (SID + 0x40)
         orig_sid = sid - 0x40
         if orig_sid in UDS_SID_NAMES:
             name = UDS_SID_NAMES[orig_sid]
             if orig_sid in (0x22, 0x2E) and len(uds_bytes) >= 3:
                 did = (uds_bytes[1] << 8) | uds_bytes[2]
                 return f"POS_RSP {name}(0x{sid:02X}) DID=0x{did:04X}"
+            elif orig_sid == 0x14:
+                return f"POS_RSP {name}(0x54) Cleared OK"
             elif len(uds_bytes) >= 2:
                 return f"POS_RSP {name}(0x{sid:02X}) Sub=0x{uds_bytes[1]:02X}"
             return f"POS_RSP {name}(0x{sid:02X})"
@@ -540,13 +542,13 @@ class GatewayApp(QMainWindow):
         top_layout.setContentsMargins(12, 4, 12, 4)
         top_layout.setSpacing(10)
 
-        lbl_title = QLabel("⚡ HARDWARE GATEWAY MANAGER")
+        lbl_title = QLabel("HARDWARE GATEWAY MANAGER")
         lbl_title.setStyleSheet("color: #F4F4F5; font-weight: bold; font-size: 13px;")
 
         self.lbl_hw_summary = QLabel("Active Ports: Scanning...")
         self.lbl_hw_summary.setStyleSheet("color: #A1A1AA; font-family: 'Consolas', monospace;")
 
-        self.btn_global_scan = QPushButton("↻ Scan Hardware (USB / COM)")
+        self.btn_global_scan = QPushButton("Scan Hardware (USB / COM)")
         self.btn_global_scan.setObjectName("ScanBtn")
         self.btn_global_scan.setCursor(Qt.PointingHandCursor)
         self.btn_global_scan.clicked.connect(self.scan_all_hardware)
@@ -592,7 +594,7 @@ class GatewayApp(QMainWindow):
         self.btn_uart_conn.clicked.connect(self.toggle_uart)
         self.btn_uart_clear = QPushButton("Clear")
         self.btn_uart_clear.clicked.connect(lambda: self.uart_log.clear())
-        self.lbl_uart_status = QLabel("● Disconnected")
+        self.lbl_uart_status = QLabel("Disconnected")
         self.lbl_uart_status.setStyleSheet("color: #EF4444; font-weight: bold;")
 
         uart_row2.addWidget(self.btn_uart_conn)
@@ -676,7 +678,7 @@ class GatewayApp(QMainWindow):
         self.btn_can_clear = QPushButton("Clear")
         self.btn_can_clear.setMinimumWidth(75)
         self.btn_can_clear.clicked.connect(lambda: self.can_log.clear())
-        self.lbl_can_status = QLabel("● Stopped")
+        self.lbl_can_status = QLabel("Stopped")
         self.lbl_can_status.setStyleSheet("color: #71717A; font-weight: bold;")
 
         can_row2.addWidget(self.btn_can_conn)
@@ -816,10 +818,10 @@ class GatewayApp(QMainWindow):
 
     def update_uart_status(self, connected):
         if connected:
-            self.lbl_uart_status.setText("● Connected")
+            self.lbl_uart_status.setText("Connected")
             self.lbl_uart_status.setStyleSheet("color: #22C55E; font-weight: bold;")
         else:
-            self.lbl_uart_status.setText("● Disconnected")
+            self.lbl_uart_status.setText("Disconnected")
             self.lbl_uart_status.setStyleSheet("color: #EF4444; font-weight: bold;")
             self.btn_uart_conn.setText("Connect")
 
@@ -846,13 +848,13 @@ class GatewayApp(QMainWindow):
 
     def update_can_status(self, code):
         if code == 1:
-            self.lbl_can_status.setText("● HW Online")
+            self.lbl_can_status.setText("HW Online")
             self.lbl_can_status.setStyleSheet("color: #22C55E; font-weight: bold;")
         elif code == 2:
-            self.lbl_can_status.setText("● Mock Streaming")
+            self.lbl_can_status.setText("Mock Streaming")
             self.lbl_can_status.setStyleSheet("color: #F59E0B; font-weight: bold;")
         else:
-            self.lbl_can_status.setText("● Stopped")
+            self.lbl_can_status.setText("Stopped")
             self.lbl_can_status.setStyleSheet("color: #71717A; font-weight: bold;")
             self.btn_can_conn.setText("Start CAN")
 

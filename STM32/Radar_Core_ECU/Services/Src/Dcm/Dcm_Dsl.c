@@ -7,11 +7,11 @@
 #include "Os.h"
 #include "Log.h"
 
-static Dcm_SessionType  s_CurrentSession    = DCM_SESSION_DEFAULT;
-static Dcm_SecLevelType s_CurrentSecLevel   = DCM_SEC_LEV_LOCKED;
-static uint32_t         s_S3TimerMs         = 0U;
-static uint8_t          s_PendingResetType  = 0U;
-static uint32_t         s_ResetDelayMs      = 0U;
+static volatile Dcm_SessionType     s_CurrentSession    = DCM_SESSION_DEFAULT;
+static volatile Dcm_SecLevelType    s_CurrentSecLevel   = DCM_SEC_LEV_LOCKED;
+static volatile uint32_t            s_S3TimerMs         = 0U;
+static volatile uint8_t             s_PendingResetType  = 0U;
+static volatile uint32_t            s_ResetDelayMs      = 0U;
 
 void Dcm_Dsl_Init(void)
 {
@@ -60,8 +60,8 @@ void Dcm_Dsl_ResetS3Timer(void)
 
 void Dcm_Dsl_RequestReset(uint8_t resetType)
 {
-    s_PendingResetType = resetType;
     s_ResetDelayMs = 50U; /* Đợi 50ms để CAN kịp phát xong gói 0x51 */
+    s_PendingResetType = resetType;
 }
 
 void Dcm_Dsl_MainFunction(uint32_t elapsedMs)

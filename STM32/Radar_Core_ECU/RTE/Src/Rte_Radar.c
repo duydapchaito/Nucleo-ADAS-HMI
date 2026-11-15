@@ -10,13 +10,16 @@
 #include "Eal_Buzzer.h"
 #include "Cdd_Fusion.h"
 #include "Com_Manager.h"
+#include "Dem/Dem.h"
 #include "Os.h"
 #include <string.h>
 
-// ==========================================
-// SHADOW BUFFERS (Vùng nhớ đệm chia sẻ an toàn)
-// ==========================================
-static uint32_t Rte_RawTicks_Buffer[RTE_MAX_HW_SENSORS] = {0};
+#define RTE_INIT_SAFE_TICKS     ((uint32_t)EAL_RADAR_MAX_RANGE_CM * 58UL)
+
+/* Khởi tạo Ticks an toàn (400cm) để không báo lỗi giả ở 3 mắt chưa quét trong 75ms đầu khi Boot */
+static uint32_t Rte_RawTicks_Buffer[RTE_MAX_HW_SENSORS] = {
+    RTE_INIT_SAFE_TICKS, RTE_INIT_SAFE_TICKS, RTE_INIT_SAFE_TICKS, RTE_INIT_SAFE_TICKS
+};
 
 // Khởi tạo mặc định khoảng cách Max an toàn tuyệt đối cho 6 mắt logic
 static uint16_t Rte_Distance_Buffer[RTE_MAX_SENSORS] = {
@@ -24,16 +27,10 @@ static uint16_t Rte_Distance_Buffer[RTE_MAX_SENSORS] = {
     EAL_RADAR_MAX_RANGE_CM, EAL_RADAR_MAX_RANGE_CM, EAL_RADAR_MAX_RANGE_CM
 };
 
-// Khởi tạo mặc định 0x00 (Không có lỗi cảm biến)
 static uint8_t Rte_SensorErrMask_Buffer = 0x00U;
-
-// Khởi tạo mặc định cần số ở vị trí P (An toàn nhất khi Boot)
+static uint8_t Rte_GearFaultMask_Buffer = 0x00U;
 static Rte_GearType Rte_CurrentGear = RTE_GEAR_P;
-
-// Khởi tạo mặc định mức cảnh báo 0 (An toàn nhất)
 static uint8_t Rte_CurrentWarnLevel = 0U;
-
-// Khởi tạo mặc định index cảm biến vật lý
 static uint8_t s_CurrentHwSensorIdx = 0U;
 
 static const char s_GearCharMap[4] = {'P', 'R', 'N', 'D'};
@@ -165,6 +162,22 @@ Rte_GearType Rte_Read_Gear(void)
     return gear;
 }
 
+void Rte_Write_GearFaultMask(uint8_t GearFaultBits)
+{
+    Os_Rte_Lock();
+    Rte_GearFaultMask_Buffer = (GearFaultBits & 0xC0U);
+    Os_Rte_Unlock();
+}
+
+uint8_t Rte_Read_GearFaultMask(void)
+{
+    uint8_t mask;
+    Os_Rte_Lock();
+    mask = Rte_GearFaultMask_Buffer;
+    Os_Rte_Unlock();
+    return mask;
+}
+
 void Rte_Write_WarnLevel(uint8_t WarnLevel)
 {
     Os_Rte_Lock();
@@ -201,6 +214,12 @@ void Rte_Send_RadarComStatus(Rte_GearType Gear, const uint16_t Dist6[RTE_MAX_SEN
 {
     (void)Com_Manager_SendRadarCan((uint8_t)Gear, Dist6, ErrorMask);
     (void)Com_Manager_SendRadarNmea(s_GearCharMap[((uint8_t)Gear) & 0x03U], Dist6);
+}
+
+void Rte_Call_Dem_ReportGearFault(bool isFaulted)
+{
+    Dem_ReportErrorStatus(DEM_EVENT_ID_GEAR_FAULT, 
+                        isFaulted ? DEM_EVENT_STATUS_FAILED : DEM_EVENT_STATUS_PREPASSED);
 }
 
 uint16_t Rte_Prm_GetMinSensorRange(void)

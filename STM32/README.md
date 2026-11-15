@@ -1,21 +1,33 @@
 # ADAS Radar ECU (STM32 Firmware)
 
-This repository contains the core embedded firmware for the ADAS Ultrasonic Radar System, running on the STM32 platform. The architecture strictly enforces the **Zero-HAL** principle at the Application Layer, completely decoupling business logic from hardware dependencies.
+Repository này chứa mã nguồn nhúng cốt lõi (core firmware) cho Hệ thống Radar Siêu âm ADAS, được phát triển trên nền tảng vi điều khiển STM32. Kiến trúc hệ thống tuân thủ nghiêm ngặt nguyên lý **Zero-HAL** tại Tầng Ứng dụng (Application Layer), tách biệt hoàn toàn logic nghiệp vụ (business logic) khỏi các phụ thuộc vào phần cứng (chuẩn kiến trúc Lite-AUTOSAR).
 
-## Core Technical Features
-*   **Kalman Filtering 1D:** Pure mathematical noise reduction eliminating hardware-induced sensor fluctuations.
-*   **Sensor Fusion:** Mathematical interpolation to generate virtual center-point sensors, covering physical blind spots.
-*   **Software Hysteresis Buffer:** Algorithmic debouncing for Rotary Encoder inputs, mapping precise mechanical ticks to rigid state-machine gears (P-R-N-D).
-*   **DMA-driven Comm:** Non-blocking UART transmission of `$RADAR` NMEA strings to the HMI via Direct Memory Access.
+## Các Tính Năng Kỹ Thuật Cốt Lõi (Core Technical Features)
 
-## Technical Documentation
-Dive into the engineering details of the system architecture:
+* **Lọc Kalman 1D & Hợp Thể Cảm Biến (Sensor Fusion):** Áp dụng thuật toán giảm nhiễu toán học và nội suy không gian để tạo ra các "mắt cảm biến ảo" (virtual sensors), triệt tiêu hoàn toàn điểm mù vật lý của xe.
 
-1. [Architecture Layers & Directory Structure](docs/01_Architecture_Layers.md) - *Details the AUTOSAR-lite folder structure and layer responsibilities.*
-2. [System Data Flow Model](docs/02_System_Data_Flow.md) - *Visualizes the top-to-bottom data pipeline from Hardware IT to the AppL.*
-3. [Interrupt Handling Sequence](docs/03_Interrupt_Handling_Sequence.md) - *Explains the Function Pointer mechanisms used to decouple MCAL and ECUAL during asynchronous events.*
+* **Chẩn Đoán Chuẩn Automotive (UDS & CanTp):** Tích hợp đầy đủ Transport Protocol (ISO 15765-2) hỗ trợ phân mảnh (Multi-frame) và Diagnostic Communication Manager (ISO 14229) để xử lý các dịch vụ đọc/ghi dữ liệu, cấu hình Session và Reset.
 
-## Environment
-*   **MCU:** STM32 Nucleo-F446RE
-*   **Scheduler:** Bare-metal 25ms Task with Wait-For-Interrupt (WFI) low-power mode. (Ready for FreeRTOS migration).
-*   **Toolchain:** STM32CubeIDE / GCC.
+* **Quản Lý Lỗi & Lưu Trữ NvM (DEM):** Máy trạng thái quản lý vòng đời mã lỗi (DTC), Debounce, tự động xóa lỗi cũ (Aging), và lưu trữ an toàn Dữ liệu đóng băng (Freeze Frame Snapshot) xuống EEPROM AT24C02 qua chuẩn I2C.
+
+* **Bộ Đệm Hysteresis Phần Mềm:** Thuật toán khử rung (debouncing) cao cấp cho ngõ vào Rotary Encoder, biến đổi các xung tick cơ học có độ nhiễu cao thành trạng thái hộp số P-R-N-D ổn định, chống kẹt số.
+
+* **Giao Tiếp Bất Đồng Bộ (DMA & RTOS):** Gửi log `$RADAR` NMEA qua UART và trạng thái xe qua mạng CAN1 hoàn toàn theo cơ chế Non-blocking (dùng DMA và Interrupt), được điều phối an toàn và nhịp nhàng dưới sự quản lý của hệ điều hành FreeRTOS.
+
+## Tài Liệu Kỹ Thuật (Technical Documentation)
+
+Đi sâu vào chi tiết kỹ thuật và tư duy thiết kế kiến trúc hệ thống qua các tài liệu sau:
+
+1. **[Cấu trúc Phân tầng Kiến trúc (Architecture Layers)](Docs/01_Architecture_Layers.md)** - Chi tiết về cấu trúc thư mục Lite-AUTOSAR và trách nhiệm của từng module/tầng.
+
+2. **[Mô hình Luồng Dữ liệu (System Data Flow Model)](Docs/02_System_Data_Flow.md)** - Trực quan hóa đường ống dữ liệu xuyên suốt từ ngắt phần cứng (dưới cùng) lên đến AppL (trên cùng).
+
+3. **[Cơ chế Xử lý Ngắt (Interrupt Handling Sequence)](Docs/03_Interrupt_Handling_Sequence.md)** - Giải thích kỹ thuật dùng Con trỏ hàm (Function Pointer) và RTOS Queue để tách biệt tầng MCAL và EAL trong các sự kiện thời gian thực.
+
+## Môi Trường Phát Triển (Environment)
+
+* **Vi điều khiển (MCU):** STM32 Nucleo-F446RE (ARM Cortex-M4).
+
+* **Hệ điều hành (Scheduler):** FreeRTOS (CMSIS-RTOS V2) với quản lý Mutex, Queue và các Tác vụ định kỳ (25ms/50ms).
+
+* **Công cụ biên dịch (Toolchain):** STM32CubeIDE / GCC (ARM Toolchain).

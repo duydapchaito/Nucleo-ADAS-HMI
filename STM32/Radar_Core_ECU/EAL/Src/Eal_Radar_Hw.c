@@ -42,14 +42,16 @@ void Eal_Radar_Trigger(uint8_t SensorId)
         return;
     }
 
-    /* Đặt lại trạng thái bắt sườn lên để chống kẹt pha nếu chu kỳ trước bị mất Echo */
+    /* 1. Khóa tạm thời trạng thái Ready và đặt lại sườn lên (hàm dưới đã tự khóa/mở IT an toàn) */
     Radar_HwData[SensorId].Capture_Val1     = 0U;
     Radar_HwData[SensorId].Capture_Val2     = 0U;
     Radar_HwData[SensorId].Is_First_Edge    = 0U;
     Radar_HwData[SensorId].Is_Data_Ready    = 0U;
     Radar_HwData[SensorId].Delta_Ticks      = 0U;
+
     Mcal_Timer_SetCapturePolarity(SensorId, 1U);
 
+    /* 2. Phát xung Trigger 10us (TIM1 luôn chạy liên tục nên DelayUs luôn thoát đúng hạn) */
     Dio_ChannelType pin = Trig_Pins[SensorId];
 
     Mcal_Dio_WriteChannel(pin, DIO_LEVEL_LOW);
@@ -77,10 +79,7 @@ void Eal_Radar_ProcessCapture(uint8_t SensorId, uint32_t CapturedValue)
         Mcal_Timer_SetCapturePolarity(SensorId, 0U);
     } else { // Cạnh xuống
         sensor->Capture_Val2 = CapturedValue;
-
-        // Tính Delta Ticks (Xử lý tràn bộ đếm 16-bit 0xFFFF của TIM1)
         sensor->Delta_Ticks = (uint16_t)(sensor->Capture_Val2 - sensor->Capture_Val1);
-
         sensor->Is_First_Edge = 0U;
         sensor->Is_Data_Ready = 1U;
         // Đảo sườn bắt cạnh lên cho lần quét sau

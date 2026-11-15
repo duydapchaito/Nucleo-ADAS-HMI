@@ -13,6 +13,7 @@
 #include "Mcal_Pwr.h"
 #include "Eal_CanIf.h"
 #include "Cdd_Eeprom.h"
+#include "Dem/Dem.h"
 #include "CanNm/CanNm.h"
 #include "CanTp/CanTp.h"
 #include "Dcm/Dcm.h"
@@ -32,10 +33,6 @@ static TaskHandle_t xTaskCanRxHandle        = NULL;
 static TaskHandle_t xTaskSensorAcqHandle    = NULL;
 static TaskHandle_t xTaskSwcRadarHandle     = NULL;
 static TaskHandle_t xTaskLoggerHandle       = NULL;
-
-/* Quản lý trạng thái Reset trễ của hệ thống */
-static volatile uint8_t s_PendingResetType = 0U;
-static volatile uint32_t s_ResetDelayTimerMs = 0U;
 
 void OS_PerformReset(void)
 {
@@ -59,14 +56,14 @@ void Os_Nvm_Unlock(void)
 void Os_Rte_Lock(void)
 {
     if (xRteMutex != NULL) {
-        xSemaphoreTake(xRteMutex, portMAX_DELAY);
+        (void)xSemaphoreTake(xRteMutex, portMAX_DELAY);
     }  
 }
 
 void Os_Rte_Unlock(void)
 {
     if (xRteMutex != NULL) {
-        xSemaphoreGive(xRteMutex);
+        (void)xSemaphoreGive(xRteMutex);
     }  
 }
 
@@ -114,6 +111,7 @@ static void vTask_SensorAcq(void *pvParameters)
     for (;;)
     {
         Rte_Bsw_MainFunction_25ms();
+        Dem_MainFunction(25U);
         CanNm_MainFunction(25U);
         CanTp_MainFunction(25U);
         Dcm_MainFunction(25U);
@@ -158,6 +156,7 @@ void Os_Init(void)
     Rte_Radar_Init();
     Eal_CanIf_Init();
     (void)Cdd_Eeprom_Init();
+    Dem_Init();
     CanNm_Init();
     CanTp_Init();
     Dcm_Init();

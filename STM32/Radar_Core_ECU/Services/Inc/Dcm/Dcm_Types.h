@@ -8,7 +8,6 @@
 
 #include <stdint.h>
 #include <stdbool.h>
-#include <stddef.h>
 
 /* ==================================================================== */
 /* CẤU HÌNH THỜI GIAN CHUẨN CHẨN ĐOÁN                          */

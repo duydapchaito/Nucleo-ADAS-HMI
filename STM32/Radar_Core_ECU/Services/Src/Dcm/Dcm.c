@@ -26,9 +26,11 @@ void Dcm_MainFunction(uint32_t elapsedMs)
 
 void Dcm_ProvideRxPayload(const uint8_t *pReqPayload, uint16_t length)
 {
-    if ((pReqPayload == NULL) && (length == 0U)) {
+    if ((pReqPayload == NULL) || (length == 0U)) {
         return;
     }
+
+    CanTp_Reset();
 
     uint16_t udsResLen = 0U;
     memset(s_UdsResBuf, 0x00, sizeof(s_UdsResBuf));

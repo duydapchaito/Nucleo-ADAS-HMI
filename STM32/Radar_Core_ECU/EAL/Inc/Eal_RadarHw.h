@@ -7,7 +7,6 @@
 #define EAL_RADARHW_H
 
 #include <stdint.h>
-#include "Mcal_Dio.h"
 
 /** @brief Cấu trúc lưu trữ dữ liệu thô thu được từ ngắt Input Capture của từng cảm biến */
 typedef struct {
@@ -15,7 +14,7 @@ typedef struct {
     volatile uint32_t   Capture_Val2;
     volatile uint8_t    Is_First_Edge;
     volatile uint8_t    Is_Data_Ready;
-    volatile uint32_t   Delta_Ticks; // Dữ liệu quý giá nhất
+    volatile uint32_t   Delta_Ticks;
 } Eal_SensorRaw_t;
 
 // Thông số kỹ thuật chuẩn của cảm biến siêu âm HC-SR04

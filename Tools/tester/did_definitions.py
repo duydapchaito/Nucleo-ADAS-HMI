@@ -29,6 +29,45 @@ class DID:
     RADAR_LOGIC_DIST   = 0x0102  # 7B: 6 mắt Logic (FL, FC, FR, RL, RC, RR) + Logic ErrMask
     RADAR_SYS_STATUS   = 0x0103  # 5B: Gear, Warn, Error, Session, SecLevel
     RADAR_FULL_TELEM   = 0x0104  # 11B: Gear, 6 mắt Logic, Warn, Error, Session, SecLevel
+    SNAPSHOT_ENV_DATA  = 0xF1A0  # 7B: Freeze Frame Snapshot DID
+
+class DtcSubFunc:
+    REPORT_NUM_BY_STATUS_MASK = 0x01
+    REPORT_DTC_BY_STATUS_MASK = 0x02
+    REPORT_SNAPSHOT_BY_DTC    = 0x04
+    REPORT_SUPPORTED_DTCS     = 0x0A
+
+class DtcMask:
+    TEST_FAILED            = 0x01
+    TEST_FAILED_THIS_CYCLE = 0x02
+    PENDING_DTC            = 0x04
+    CONFIRMED_DTC          = 0x08
+    WARNING_INDICATOR_MIL  = 0x80
+    ACTIVE_OR_CONFIRMED    = 0x09  # Lọc các lỗi đang Active (Bit 0) hoặc đã Confirmed (Bit 3)
+    ALL_STATUS_BITS        = 0xFF
+
+# Bảng tra cứu 6 mã DTC chuẩn của Radar Core ECU
+DTC_CATALOG = {
+    0x900111: ("B1001-11", "USS Front-Left (FL) Echo Timeout", False),
+    0x900211: ("B1002-11", "USS Front-Right (FR) Echo Timeout", False),
+    0x900311: ("B1003-11", "USS Rear-Left (RL) Echo Timeout", False),
+    0x900411: ("B1004-11", "USS Rear-Right (RR) Echo Timeout", False),
+    0xC10087: ("U0100-87", "Gear Plausibility / Glitch Fault", True),
+    0xA00144: ("B2001-44", "EEPROM NvM Memory Hardware Fault", True),
+}
+
+def format_iso_dtc(dtc_val: int) -> str:
+    """Chuyển đổi mã DTC 24-bit (VD: 0xC10087) sang chuẩn ISO 15031-6 (VD: U0100-87)"""
+    if dtc_val in DTC_CATALOG:
+        return DTC_CATALOG[dtc_val][0]
+    high_byte = (dtc_val >> 16) & 0xFF
+    mid_byte  = (dtc_val >> 8) & 0xFF
+    ftb       = dtc_val & 0xFF
+    prefix_map = {0: 'P', 1: 'C', 2: 'B', 3: 'U'}
+    prefix = prefix_map[(high_byte >> 6) & 0x03]
+    digit1 = (high_byte >> 4) & 0x03
+    digit2 = high_byte & 0x0F
+    return f"{prefix}{digit1}{digit2:X}{mid_byte:02X}-{ftb:02X}"
 
 class NRC:
     CODES = {

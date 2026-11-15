@@ -16,7 +16,6 @@ class CanTp:
                 pass
 
     def send_payload(self, payload: bytes):
-        # Dọn sạch mọi frame rác tồn đọng từ phiên lỗi trước đó
         self._clear_stale_frames()
         payload_len = len(payload)
         
@@ -73,22 +72,23 @@ class CanTp:
                     data = msg['data']
                     pci_type = data[0] >> 4
 
-                    # Nhận Single Frame (SF)
+                    # Nhận Single Frame (SF) - Chỉ nhận khi không ở giữa phiên Multi-frame
                     if pci_type == 0x0:
                         uds_len = data[0] & 0x0F
-                        return bytes(data[1 : 1 + uds_len])
+                        if 0 < uds_len <= 7:
+                            return bytes(data[1 : 1 + uds_len])
 
                     # Nhận First Frame (FF)
                     elif pci_type == 0x1:
                         expected_len = ((data[0] & 0x0F) << 8) | data[1]
-                        rx_buffer = bytearray(data[2:8])
-                        next_sn = 1
-                        
-                        fc_frame = bytearray([0x30, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])
-                        self._send_can_frame(self.req_id, fc_frame)
+                        if expected_len > 7:
+                            rx_buffer = bytearray(data[2:8])
+                            next_sn = 1
+                            fc_frame = bytearray([0x30, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])
+                            self._send_can_frame(self.req_id, fc_frame)
 
-                    # Nhận Consecutive Frame (CF)
-                    elif pci_type == 0x2:
+                    # Nhận Consecutive Frame (CF) - Bắt buộc phải có FF trước đó (expected_len > 0)
+                    elif pci_type == 0x2 and expected_len > 0:
                         sn = data[0] & 0x0F
                         if sn == next_sn:
                             next_sn = (next_sn + 1) & 0x0F

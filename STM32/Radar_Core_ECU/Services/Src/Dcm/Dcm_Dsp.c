@@ -1,10 +1,11 @@
 /**
  * @file    Dcm_Dsp.c
- * @brief   Thực thi chi tiết các dịch vụ 0x10, 0x11, 0x3E, 0x22, 0x2E (Đọc/Ghi EEPROM & RTE).
+ * @brief   Thực thi chi tiết các dịch vụ 0x10, 0x11, 0x14, 0x19, 0x3E, 0x22, 0x2E (EEPROM, RTE & DEM).
  */
 
 #include "Dcm/Dcm_Dsp.h"
 #include "Dcm/Dcm_Dsl.h"
+#include "Dem/Dem.h"
 #include "Cdd_Eeprom.h"
 #include "Rte_Radar.h"
 #include "Log.h"
@@ -85,6 +86,113 @@ Dcm_NrcType Dcm_Dsp_EcuReset(Dcm_MsgContextType *pMsgCtx)
     }
 
     return DCM_E_SUB_FUNCTION_NOT_SUPPORTED;
+}
+
+/**
+ * @brief Dịch vụ 0x14: ClearDiagnosticInformation
+ *        Format Request : [0x14] [GroupOfDTC_High] [GroupOfDTC_Mid] [GroupOfDTC_Low]
+ *        Format Response: [0x54]
+ */
+Dcm_NrcType Dcm_Dsp_ClearDiagnosticInformation(Dcm_MsgContextType *pMsgCtx)
+{
+    if (pMsgCtx->reqDataLen != 3U) {
+        return DCM_E_INCORRECT_MESSAGE_LENGTH_OR_INVALID_FORMAT;
+    }
+
+    uint32_t dtcGroup = ((uint32_t)pMsgCtx->reqData[0] << 16U) |
+                        ((uint32_t)pMsgCtx->reqData[1] << 8U) |
+                        ((uint32_t)pMsgCtx->reqData[2]);
+
+    Dem_ReturnClearDTCType clrRes = Dem_ClearDTC(dtcGroup);
+
+    if (clrRes == DEM_CLEAR_OK) {
+        pMsgCtx->resDataLen = 0U;
+        LOG_I("DCM: ClearDTC (0x%06lX) Executed OK", (unsigned long)dtcGroup);
+        return DCM_E_POSITIVE_RESPONSE;
+    } else if (clrRes == DEM_CLEAR_LOCKED_BY_ROUTINE) {
+        return DCM_E_CONDITIONS_NOT_CORRECTED; /* NRC 0x22: Bắt buộc chạy Routine 0x31 trước */
+    } else if (clrRes == DEM_CLEAR_MEMORY_ERROR) {
+        return DCM_E_GENERAL_PROGRAMMING_FAILURE; /* NRC 0x72 */
+    }
+
+    return DCM_E_REQUEST_OUT_OF_RANGE; /* NRC 0x31 */
+}
+
+/**
+ * @brief Dịch vụ 0x19: ReadDTCInformation
+ *        Hỗ trợ các Sub-function chuẩn ISO 14229:
+ *        - 0x01: reportNumberOfDTCByStatusMask
+ *        - 0x02: reportDTCByStatusMask
+ *        - 0x04: reportDTCSnapshotRecordByDTCNumber
+ *        - 0x0A: reportSupportedDTC
+ */
+Dcm_NrcType Dcm_Dsp_ReadDTCInformation(Dcm_MsgContextType *pMsgCtx)
+{
+    if (pMsgCtx->reqDataLen < 1U) {
+        return DCM_E_INCORRECT_MESSAGE_LENGTH_OR_INVALID_FORMAT;
+    }
+
+    uint8_t subFunc = pMsgCtx->reqData[0];
+    pMsgCtx->resData[0] = subFunc;
+
+    switch (subFunc) {
+        case 0x01U: {   /* reportNumberOfDTCByStatusMask: Req = [19 01 Mask] */
+            if (pMsgCtx->reqDataLen != 2U) {
+                return DCM_E_INCORRECT_MESSAGE_LENGTH_OR_INVALID_FORMAT;
+            }
+            uint8_t mask = pMsgCtx->reqData[1];
+            uint16_t count = Dem_GetNumberOfDTCByStatusMask(mask);
+
+            pMsgCtx->resData[1] = DEM_DTC_STATUS_AVAILABILITY_MASK;
+            pMsgCtx->resData[2] = 0x01U; /* ISO_14229-1 DTCFormatIdentifier */
+            pMsgCtx->resData[3] = (uint8_t)((count >> 8U) & 0xFFU);
+            pMsgCtx->resData[4] = (uint8_t)(count & 0xFFU);
+            pMsgCtx->resDataLen = 5U;
+            return DCM_E_POSITIVE_RESPONSE;
+        }
+        
+        case 0x02U: {   /* reportDTCByStatusMask: Req = [19 02 Mask] */
+            if (pMsgCtx->reqDataLen != 2U) {
+                return DCM_E_INCORRECT_MESSAGE_LENGTH_OR_INVALID_FORMAT;
+            }
+            uint8_t mask = pMsgCtx->reqData[1];
+            pMsgCtx->resData[1] = DEM_DTC_STATUS_AVAILABILITY_MASK;
+
+            uint16_t listLen = Dem_GetDTCByStatusMask(mask, &pMsgCtx->resData[2], pMsgCtx->resMaxLen - 2U);
+            pMsgCtx->resDataLen = 2U + listLen;
+            return DCM_E_POSITIVE_RESPONSE;
+        }
+
+        case 0x04: {    /* reportDTCSnapshotRecordByDTCNumber: Req = [19 04 DTC_H DTC_M DTC_L RecNum] */
+            if (pMsgCtx->reqDataLen != 5U) {
+                return DCM_E_INCORRECT_MESSAGE_LENGTH_OR_INVALID_FORMAT;
+            }
+            uint32_t dtcCode = ((uint32_t)pMsgCtx->reqData[1] << 16U) |
+                                ((uint32_t)pMsgCtx->reqData[2] << 8U) |
+                                ((uint32_t)pMsgCtx->reqData[3]);
+            uint8_t recNum = pMsgCtx->reqData[4];
+            uint16_t snapLen = 0U;
+
+            if (Dem_GetDTCSnapshotRecord(dtcCode, recNum, &pMsgCtx->resData[1], &snapLen, pMsgCtx->resMaxLen - 1U)) {
+                pMsgCtx->resDataLen = 1U + snapLen;
+                return DCM_E_POSITIVE_RESPONSE;
+            }
+            return DCM_E_REQUEST_OUT_OF_RANGE;
+        }
+
+        case 0x0AU: {   /* reportSupportedDTC: Req = [19 0A] */
+            if (pMsgCtx->reqDataLen != 1U) {
+                return DCM_E_INCORRECT_MESSAGE_LENGTH_OR_INVALID_FORMAT;
+            }
+            pMsgCtx->resData[1] = DEM_DTC_STATUS_AVAILABILITY_MASK;
+            uint16_t listLen = Dem_GetSupportedDTCs(&pMsgCtx->resData[2], pMsgCtx->resMaxLen - 2U);
+            pMsgCtx->resDataLen = 2U + listLen;
+            return DCM_E_POSITIVE_RESPONSE;
+        }
+
+        default:
+            return DCM_E_SUB_FUNCTION_NOT_SUPPORTED;
+    }
 }
 
 /**
@@ -175,6 +283,7 @@ Dcm_NrcType Dcm_Dsp_ReadDataByIdentifier(Dcm_MsgContextType *pMsgCtx)
         uint16_t dist6[RTE_MAX_SENSORS];
         uint8_t errMask = 0U;
         Rte_Read_AllDistancesAndErr(dist6, &errMask);
+        errMask |= Rte_Read_GearFaultMask(); /* Ghép 2 bit lỗi cần số vào System ErrorMask */
 
         pMsgCtx->resData[2] = (uint8_t)Rte_Read_Gear();
         pMsgCtx->resData[3] = Rte_Read_WarnLevel();
@@ -188,6 +297,7 @@ Dcm_NrcType Dcm_Dsp_ReadDataByIdentifier(Dcm_MsgContextType *pMsgCtx)
         uint16_t dist6[RTE_MAX_SENSORS];
         uint8_t errMask = 0U;
         Rte_Read_AllDistancesAndErr(dist6, &errMask);
+        errMask |= Rte_Read_GearFaultMask(); /* Ghép 2 bit lỗi cần số vào Full Telemetry ErrorMask */
 
         pMsgCtx->resData[2] = Rte_Read_Gear();
         for (uint8_t i = 0U; i < (uint8_t)RTE_MAX_SENSORS; i++) 

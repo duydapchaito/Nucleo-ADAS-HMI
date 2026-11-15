@@ -7,6 +7,7 @@
 #include "Mcal_I2c.h"
 #include "Os.h"
 #include "Log.h"
+#include <stddef.h>
 
 /* ==================================================================== */
 /* ĐỊNH NGHĨA THỜI GIAN VÀ CẤU HÌNH GIAO THỨC NỘI BỘ                     */

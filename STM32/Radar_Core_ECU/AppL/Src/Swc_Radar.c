@@ -82,6 +82,7 @@ void Swc_Radar_Init(void)
 {
     Rte_Call_Buzzer_Actuate(RTE_BUZZER_OFF);
     Rte_Write_WarnLevel((uint8_t)RADAR_WARN_GREEN);
+    Rte_Write_GearFaultMask(ERR_GEAR_OK);
 }
 
 /**
@@ -92,6 +93,8 @@ void Swc_Radar_MainFunction_50ms(void)
     static Rte_GearType prev_gear = RTE_GEAR_P;
     uint16_t dist_cm[RTE_MAX_SENSORS];
     uint8_t error_mask = 0x00U;
+    uint8_t gear_fault_bits = ERR_GEAR_OK;
+    bool is_gear_fault = false;
     uint16_t min_dist = Rte_Prm_GetMaxSensorRange();
 
     /* 1. Đọc mảng 6 cảm biến đồng đẳng và byte lỗi từ RTE */
@@ -107,17 +110,24 @@ void Swc_Radar_MainFunction_50ms(void)
     /* 2. Đọc và chẩn đoán tính hợp lý của Cần số (Gear Plausibility Check) */
     Rte_GearType gear = Rte_Read_Gear();
     if (gear > RTE_GEAR_D) {
-        error_mask |= ERR_GEAR_OUT_OF_RANGE;
+        gear_fault_bits = ERR_GEAR_OUT_OF_RANGE;
+        is_gear_fault = true;
         gear = RTE_GEAR_P;
     } else {
         int32_t step_diff = (int32_t) gear - (int32_t) prev_gear;
         if ((step_diff > 1) || (step_diff < -1)) {
-            error_mask |= ERR_GEAR_GLITCH;  // Phát hiện nhảy số bất thường
+            gear_fault_bits = ERR_GEAR_GLITCH;  // Phát hiện nhảy số bất thường
+            is_gear_fault = true;
         } else {
-            error_mask |= ERR_GEAR_OK;
+            gear_fault_bits = ERR_GEAR_OK;
         }
         prev_gear = gear;
     }
+
+    /* Lưu 2 bit lỗi Cần số vào RTE và báo cáo trạng thái sang DEM */
+    Rte_Write_GearFaultMask(gear_fault_bits);
+    Rte_Call_Dem_ReportGearFault(is_gear_fault);
+    error_mask |= Rte_Read_GearFaultMask();
 
     /* 3. Đánh giá mức cảnh báo và cập nhật nhịp còi Buzzer */
     Swc_Radar_WarnLevelType warn_level = Swc_Radar_EvaluateWarnLevel(min_dist);

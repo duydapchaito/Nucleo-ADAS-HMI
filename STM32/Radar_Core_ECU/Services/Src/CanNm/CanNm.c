@@ -5,14 +5,13 @@
 
 #include "CanNm/CanNm.h"
 #include "Log.h"
-
 #include <stddef.h>
 
-static CanNm_StateType  s_NmState           = CANNM_STATE_REPEAT_MESSAGE;
-static bool             s_NetworkRequested  = true; /* Mặc định ECU active khi khởi động */
-static uint32_t         s_StateTimerMs      = CANNM_REPEAT_MSG_TIME_MS;
-static uint32_t         s_TimeoutTimerMs    = CANNM_TIMEOUT_TIME_MS;
-static uint32_t         s_MsgCycleTimerMs   = 0U;
+static volatile CanNm_StateType s_NmState           = CANNM_STATE_REPEAT_MESSAGE;
+static volatile bool            s_NetworkRequested  = true; /* Mặc định ECU active khi khởi động */
+static volatile uint32_t        s_StateTimerMs      = CANNM_REPEAT_MSG_TIME_MS;
+static volatile uint32_t        s_TimeoutTimerMs    = CANNM_TIMEOUT_TIME_MS;
+static volatile uint32_t        s_MsgCycleTimerMs   = 0U;
 
 static void CanNm_SendNmPdu(void)
 {
@@ -126,10 +125,11 @@ void CanNm_MainFunction(uint32_t elapsedMs)
                 s_NmState = CANNM_STATE_REPEAT_MESSAGE;
                 s_StateTimerMs = CANNM_REPEAT_MSG_TIME_MS;
             } else if (s_StateTimerMs <= elapsedMs) {
+                s_StateTimerMs = 0U;
                 s_NmState = CANNM_STATE_BUS_SLEEP;
                 LOG_W("CanNm: Entered BUS_SLEEP Mode");
             } else {
-                s_TimeoutTimerMs -= elapsedMs;
+                s_StateTimerMs -= elapsedMs;
             }
             break;
 

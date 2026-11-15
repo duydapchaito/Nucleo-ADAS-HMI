@@ -31,6 +31,8 @@ Mcal_I2c_StatusType Mcal_I2c_WriteMem(uint16_t DevAddress, uint16_t MemAddress, 
         if ((s_SyncCb.WaitSync != NULL) && (s_SyncCb.WaitSync(Timeout) == true)) {
             return s_I2cTransferError ? MCAL_I2C_ERROR : MCAL_I2C_OK;
         }
+        /* Giải phóng State của HAL I2C nếu bị Timeout để không kẹt HAL_BUSY ở các lần gọi sau */
+        (void)HAL_I2C_Master_Abort_IT(&hi2c1, DevAddress);
         return MCAL_I2C_TIMEOUT;
     } else if (status == HAL_BUSY) {
         return MCAL_I2C_BUSY;
@@ -50,9 +52,9 @@ Mcal_I2c_StatusType Mcal_I2c_ReadMem(uint16_t DevAddress, uint16_t MemAddress, u
     if (status == HAL_OK) {
         if ((s_SyncCb.WaitSync != NULL) && (s_SyncCb.WaitSync(Timeout) == true)) {
             return s_I2cTransferError ? MCAL_I2C_ERROR : MCAL_I2C_OK;
-        } else {
-            return MCAL_I2C_TIMEOUT;
         }
+        (void)HAL_I2C_Master_Abort_IT(&hi2c1, DevAddress);
+        return MCAL_I2C_TIMEOUT;
     } else if (status == HAL_BUSY) {
         return MCAL_I2C_BUSY;
     }

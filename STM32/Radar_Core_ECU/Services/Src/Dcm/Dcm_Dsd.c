@@ -7,6 +7,7 @@
 #include "Dcm/Dcm_Dsl.h"
 #include "Dcm/Dcm_Dsp.h"
 #include "Log.h"
+#include <stddef.h>
 
 typedef Dcm_NrcType (*Dcm_ServiceHandlerType)(Dcm_MsgContextType *pMsgCtx);
 
@@ -20,11 +21,13 @@ typedef struct {
 /* Bảng cấu hình dịch vụ UDS của ECU */
 static const Dcm_ServiceConfigType s_ServiceTable[] = {
     /* SID                      Cho phép ở Default?     Security tối thiểu      Hàm xử lý ở DSP */
-    { DCM_SID_SESSION_CONTROL,  true,                   DCM_SEC_LEV_LOCKED,     Dcm_Dsp_SessionControl          },
-    { DCM_SID_ECU_RESET,        true,                   DCM_SEC_LEV_LOCKED,     Dcm_Dsp_EcuReset                },
-    { DCM_SID_TESTER_PRESENT,   true,                   DCM_SEC_LEV_LOCKED,     Dcm_Dsp_TesterPresent           },
-    { DCM_SID_READ_DID,         true,                   DCM_SEC_LEV_LOCKED,     Dcm_Dsp_ReadDataByIdentifier    },
-    { DCM_SID_WRITE_DID,        true,                   DCM_SEC_LEV_LOCKED,     Dcm_Dsp_WriteDataByIdentifier   }
+    { DCM_SID_SESSION_CONTROL,  true,                   DCM_SEC_LEV_LOCKED,     Dcm_Dsp_SessionControl              },
+    { DCM_SID_ECU_RESET,        true,                   DCM_SEC_LEV_LOCKED,     Dcm_Dsp_EcuReset                    },
+    { DCM_SID_CLEAR_DTC,        true,                   DCM_SEC_LEV_LOCKED,     Dcm_Dsp_ClearDiagnosticInformation  },
+    { DCM_SID_READ_DTC,         true,                   DCM_SEC_LEV_LOCKED,     Dcm_Dsp_ReadDTCInformation          },
+    { DCM_SID_TESTER_PRESENT,   true,                   DCM_SEC_LEV_LOCKED,     Dcm_Dsp_TesterPresent               },
+    { DCM_SID_READ_DID,         true,                   DCM_SEC_LEV_LOCKED,     Dcm_Dsp_ReadDataByIdentifier        },
+    { DCM_SID_WRITE_DID,        true,                   DCM_SEC_LEV_LOCKED,     Dcm_Dsp_WriteDataByIdentifier       }
 };
 
 #define DCM_NUM_SERVICES (sizeof(s_ServiceTable) / sizeof(s_ServiceTable[0]))

@@ -11,25 +11,25 @@
 /* ========================================================================= */
 /* BIẾN TRẠNG THÁI VÀ BUFFER (RX)                                            */
 /* ========================================================================= */
-static CanTp_RxStateType    s_RxState = CANTP_RX_IDLE;
-static uint8_t              s_RxBuffer[CANTP_MAX_PAYLOAD_SIZE];
-static uint16_t             s_RxExpectedLen = 0U;
-static uint16_t             s_RxIndex = 0U;
-static uint8_t              s_RxNextSn = 1U;
-static uint32_t             s_RxTimerMs = 0U;
+static volatile CanTp_RxStateType   s_RxState       = CANTP_RX_IDLE;
+static uint8_t                      s_RxBuffer[CANTP_MAX_PAYLOAD_SIZE];
+static volatile uint16_t            s_RxExpectedLen = 0U;
+static volatile uint16_t            s_RxIndex       = 0U;
+static volatile uint8_t             s_RxNextSn      = 1U;
+static volatile uint32_t            s_RxTimerMs     = 0U;
 
 /* ========================================================================= */
 /* BIẾN TRẠNG THÁI VÀ BUFFER (TX)                                            */
 /* ========================================================================= */
-static CanTp_TxStateType    s_TxState = CANTP_TX_IDLE;
-static uint8_t              s_TxBuffer[CANTP_MAX_PAYLOAD_SIZE];
-static uint16_t             s_TxTotalLen = 0U;
-static uint16_t             s_TxIndex = 0U;
-static uint8_t              s_TxNextSn = 1U;
-static uint32_t             s_TxTimerMs = 0U;
-static uint8_t              s_TxStMin = CANTP_STMIN_MS; /* Giãn cách nhả CF */
-static uint8_t              s_TxBlockSize = 0U;         /* 0 = Bắn CF liên tục không cần chờ FC nữa */
-static uint8_t              s_TxCfCounter = 0U;
+static volatile CanTp_TxStateType   s_TxState       = CANTP_TX_IDLE;
+static uint8_t                      s_TxBuffer[CANTP_MAX_PAYLOAD_SIZE];
+static volatile uint16_t            s_TxTotalLen    = 0U;
+static volatile uint16_t            s_TxIndex       = 0U;
+static volatile uint8_t             s_TxNextSn      = 1U;
+static volatile uint32_t            s_TxTimerMs     = 0U;
+static volatile uint8_t             s_TxStMin       = CANTP_STMIN_MS;   /* Giãn cách nhả CF */
+static volatile uint8_t             s_TxBlockSize   = 0U;               /* 0 = Bắn CF liên tục không cần chờ FC nữa */
+static volatile uint8_t             s_TxCfCounter   = 0U;
 
 /* ========================================================================= */
 /* HÀM NỘI BỘ                                                                */
@@ -53,15 +53,18 @@ static void CanTp_SendNextConsecutiveFrame(void)
     uint8_t cfFrame[8];
     memset(cfFrame, 0x00, sizeof(cfFrame));
 
+    uint8_t sn = s_TxNextSn;
     /* PCI CF = 0x20 | SequenceNumber */
-    cfFrame[0] = 0x20U | (s_TxNextSn & 0x0FU);
-    s_TxNextSn = (s_TxNextSn + 1U) & 0x0FU;
+    cfFrame[0] = 0x20U | (sn & 0x0FU);
+    s_TxNextSn = (sn + 1U) & 0x0FU;
 
-    uint16_t remaining = s_TxTotalLen - s_TxIndex;
+    uint16_t txIdx = s_TxIndex;
+    uint16_t remaining = s_TxTotalLen - txIdx;
     uint8_t chunkSize = (remaining > 7U) ? 7U : (uint8_t)remaining;
 
-    memcpy(&cfFrame[1], &s_TxBuffer[s_TxIndex], chunkSize);
-    s_TxIndex += chunkSize;
+    memcpy(&cfFrame[1], &s_TxBuffer[txIdx], chunkSize);
+    txIdx += chunkSize;
+    s_TxIndex = txIdx;
 
     CanIf_PduInfoType pdu = {
         .SduDataPtr = cfFrame,
@@ -69,13 +72,14 @@ static void CanTp_SendNextConsecutiveFrame(void)
     };
     (void)Eal_CanIf_Transmit(CANIF_TX_PDU_UDS_RESP, &pdu);
 
-    if (s_TxIndex >= s_TxTotalLen) {
+    if (txIdx >= s_TxTotalLen) {
         /* Đã truyền xong toàn bộ */
         s_TxState = CANTP_TX_IDLE;
         LOG_I("CanTp TX: Multi-frame Transmit Complete.");
     } else {
-        s_TxCfCounter++;
-        if ((s_TxBlockSize > 0U) && (s_TxCfCounter >= s_TxBlockSize)) {
+        uint8_t cfCnt = s_TxCfCounter + 1U;
+        s_TxCfCounter = cfCnt;
+        if ((s_TxBlockSize > 0U) && (cfCnt >= s_TxBlockSize)) {
             /* Đã đạt giới hạn Block Size, phải dừng lại chờ Tester gửi FC tiếp */
             s_TxState = CANTP_TX_WAIT_FC;
             s_TxTimerMs = CANTP_N_BS_TIMEOUT_MS;
@@ -135,12 +139,13 @@ void CanTp_RxIndication(CanIf_RxPduIdType RxPduId, const CanIf_PduInfoType *PduI
     }
 
     const uint8_t *pData = PduInfoPtr->SduDataPtr;
+    uint8_t dlc = PduInfoPtr->SduLength;
     uint8_t pciType = (pData[0] >> 4U) & 0x0FU;
 
     switch (pciType) {
         case 0x0U: {   /* --- SINGLE FRAME (SF) --- */
             uint8_t sfLen = pData[0] & 0x0FU;
-            if ((sfLen > 0U) && (sfLen <= 7U)) {
+            if ((sfLen > 0U) && (sfLen <= 7U) && (dlc >= (uint8_t)(1U + sfLen))) {
                 /* Xóa cỗ máy RX nếu đang dở dang */
                 s_RxState = CANTP_RX_IDLE;
                 /* Đẩy buffer thuần cho Dcm */
@@ -150,33 +155,44 @@ void CanTp_RxIndication(CanIf_RxPduIdType RxPduId, const CanIf_PduInfoType *PduI
         }
 
         case 0x1U: {    /* --- FIRST FRAME (FF) --- */ 
-            s_RxExpectedLen = ((uint16_t)(pData[0] & 0x0FU) << 8U) | (uint16_t)pData[1];
-            if ((s_RxExpectedLen >= 7U) && (s_RxExpectedLen <= CANTP_MAX_PAYLOAD_SIZE)) {
+            if (dlc < 8U) {
+                break;
+            }
+            uint16_t expLen = ((uint16_t)(pData[0] & 0x0FU) << 8U) | (uint16_t)pData[1];
+            if ((expLen > 7U) && (expLen <= CANTP_MAX_PAYLOAD_SIZE)) {
                 memcpy(&s_RxBuffer[0], &pData[2], 6U);
-                s_RxIndex = 6U;
-                s_RxNextSn = 1U;
-                s_RxState = CANTP_RX_WAIT_CF;
-                s_RxTimerMs = CANTP_N_CR_TIMEOUT_MS;
+                s_RxExpectedLen = expLen;
+                s_RxIndex       = 6U;
+                s_RxNextSn      = 1U;
+                s_RxTimerMs     = CANTP_N_CR_TIMEOUT_MS;
+                s_RxState       = CANTP_RX_WAIT_CF;
 
-                LOG_I("CanTp RX: Got First Frame. Expecting %u bytes.", s_RxExpectedLen);
+                LOG_I("CanTp RX: Got First Frame. Expecting %u bytes.", (unsigned int)expLen);
                 /* Phản hồi ngay Flow Control để Tester bơm CF */
                 CanTp_SendFlowControl();
             } else {
-                LOG_E("CanTp RX: FF Length %u out of bounds!", s_RxExpectedLen);
+                LOG_E("CanTp RX: FF Length %u out of bounds!", (unsigned int)expLen);
             }
             break;
         }
         
         case 0x2U: {    /* --- CONSECUTIVE FRAME (CF) --- */
             if (s_RxState ==  CANTP_RX_WAIT_CF) {
-                uint8_t sn = pData[0] & 0x0FU;
+                uint8_t sn      = pData[0] & 0x0FU;
+                uint16_t rxIdx  = s_RxIndex;
+                uint16_t expLen = s_RxExpectedLen;
+                uint16_t remain = expLen - rxIdx;
+                uint8_t chunk = (remain > 7U) ? 7U : (uint8_t)remain;
+
+                if (dlc < (uint8_t)(1U + chunk)) {
+                    break;
+                }
+
                 if (sn == s_RxNextSn) {
                     s_RxNextSn = (s_RxNextSn + 1U) & 0x0FU;
-                    uint16_t remain = s_RxExpectedLen - s_RxIndex;
-                    uint8_t chunk = (remain > 7U) ? 7U : remain;
-
                     memcpy(&s_RxBuffer[s_RxIndex], &pData[1], chunk);
-                    s_RxIndex += chunk;
+                    rxIdx += chunk;
+                    s_RxIndex = rxIdx;
                     s_RxTimerMs = CANTP_N_CR_TIMEOUT_MS; /* Reset lại timeout */
 
                     if (s_RxIndex >= s_RxExpectedLen) {
@@ -187,28 +203,30 @@ void CanTp_RxIndication(CanIf_RxPduIdType RxPduId, const CanIf_PduInfoType *PduI
                     }
                 } else {
                     s_RxState = CANTP_RX_IDLE;
-                    LOG_E("CanTp RX: Wrong Sequence Number! Exp %u, Got %u", s_RxNextSn, sn);
+                    LOG_E("CanTp RX: Wrong Sequence Number! Exp %u, Got %u", (unsigned int)s_RxNextSn, (unsigned int)sn);
                 }
             }
             break;
         }
 
         case 0x3U: {    /* --- FLOW CONTROL (FC) --- */
-            if (s_TxState == CANTP_TX_WAIT_FC) {
+            if ((s_TxState == CANTP_TX_WAIT_FC) && (dlc >= 3U)) {
                 uint8_t fs = pData[0] & 0x0FU;
                 if (fs == 0x00U) {  /* CTS - Clear To Send */
                     s_TxBlockSize = pData[1];
-                    s_TxStMin = pData[2];
+                    uint8_t rawStMin = pData[2];
 
                     /* Bảo vệ STmin tối thiểu */
-                    if (s_TxStMin < CANTP_STMIN_MS) {
+                    if ((rawStMin > 0x7FU) || (rawStMin < CANTP_STMIN_MS)) {
                         s_TxStMin = CANTP_STMIN_MS;
+                    } else {
+                        s_TxStMin = rawStMin;
                     }
 
-                    s_TxCfCounter = 0U;
-                    s_TxState = CANTP_TX_SEND_CF;
-                    s_TxTimerMs = s_TxStMin; /* Hẹn giờ để nhả CF */
-                    LOG_I("CanTp TX: Got FC(CTS), BS = %u, STmin = %u", s_TxBlockSize, s_TxStMin);
+                    s_TxCfCounter   = 0U;
+                    s_TxTimerMs     = s_TxStMin; /* Hẹn giờ để nhả CF */
+                    s_TxState       = CANTP_TX_SEND_CF;
+                    LOG_I("CanTp TX: Got FC(CTS), BS = %u, STmin = %u", (unsigned int)s_TxBlockSize, (unsigned int)s_TxStMin);
                 } else if (fs == 0x01U) {   /* WT - Wait */
                     s_TxTimerMs = CANTP_N_BS_TIMEOUT_MS; /* Chờ thêm 1 cục BS timeout nữa */
                 } else {    /* OVFLW hoặc lỗi */
@@ -231,8 +249,9 @@ bool CanTp_Transmit(const uint8_t *pData, uint16_t length)
     }
 
     if (s_TxState != CANTP_TX_IDLE) {
-        LOG_W("CanTp TX: Busy, dropping transmit request.");
-        return false;
+        LOG_W("CanTp TX: Force Aborting previous transmission to start new one.");
+        s_TxState = CANTP_TX_IDLE;
+        s_TxTimerMs = 0U;
     }
 
     if (length <= 7U) {
@@ -267,11 +286,21 @@ bool CanTp_Transmit(const uint8_t *pData, uint16_t length)
 
         if (Eal_CanIf_Transmit(CANIF_TX_PDU_UDS_RESP, &pdu) == 0U) {
             /* Khởi động máy trạng thái chờ FC */
-            s_TxState = CANTP_TX_WAIT_FC;
             s_TxTimerMs = CANTP_N_BS_TIMEOUT_MS;
+            s_TxState = CANTP_TX_WAIT_FC;
             LOG_I("CanTp TX: Sent FF. Length %u. Waiting FC...", length);
             return true;
         }
     }
     return false;
+}
+
+void CanTp_Reset(void)
+{
+    /* Ép máy trạng thái về IDLE để dọn dẹp các khung rác bị kẹt */
+    s_RxState   = CANTP_RX_IDLE;
+    s_RxTimerMs = 0U;
+
+    s_TxState   = CANTP_TX_IDLE;
+    s_TxTimerMs = 0U;
 }

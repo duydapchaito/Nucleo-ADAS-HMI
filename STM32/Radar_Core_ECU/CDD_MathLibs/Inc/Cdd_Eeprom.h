@@ -11,7 +11,6 @@
 
 #include <stdint.h>
 #include <stdbool.h>
-#include <stddef.h>
 
 /* ==================================================================== */
 /* THÔNG SỐ ĐẶC TÍNH VẬT LÝ CỦA CHIP EEPROM AT24C02                     */
